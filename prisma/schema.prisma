@@ -1,0 +1,138 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  EDITOR
+  REPORTER
+}
+
+enum RegistrationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum EditorialStatus {
+  UNASSIGNED
+  IN_PROGRESS
+  SUBMITTED
+  REVISION_REQUIRED
+  APPROVED
+}
+
+model User {
+  id                 Int                @id @default(autoincrement())
+  name               String
+  email              String             @unique
+  passwordHash       String
+  role               UserRole           @default(REPORTER)
+  requestedRole      UserRole?
+  registrationStatus RegistrationStatus @default(APPROVED)
+  isActive           Boolean            @default(true)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  sessions           Session[]
+  newsReports        NewsReport[]
+  assignedReports NewsReport[]   @relation("EditorAssignments")
+reportComments  ReportComment[]
+teamMessages    TeamMessage[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    Int
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+
+enum NewsReportStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model NewsReport {
+  id           Int              @id @default(autoincrement())
+  headline     String           @db.VarChar(500)
+  content      String           @db.LongText
+  category     String
+  language     String
+  tone         String
+  articleLength String
+  includeImage Boolean          @default(false)
+  imageUrl     String?          @db.Text
+  tags Json? 
+  status       NewsReportStatus @default(DRAFT)
+  createdById  Int
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  scheduledAt   DateTime?
+  createdBy    User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+
+assignedEditorId Int?
+editorialStatus  EditorialStatus @default(UNASSIGNED)
+assignedAt       DateTime?
+
+assignedEditor User? @relation("EditorAssignments", fields: [assignedEditorId], references: [id], onDelete: SetNull)
+comments ReportComment[]
+
+@@index([assignedEditorId])
+@@index([editorialStatus])
+
+  @@index([createdAt])
+  @@index([status])
+}
+
+model PlagiarismScan {
+  id           String   @id            // the Copyleaks scanId
+  newsReportId Int?
+  status       String   @default("pending")   // pending | completed | error
+  percentage   Float?
+  totalWords   Int?
+  error        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model ReportComment {
+  id           Int        @id @default(autoincrement())
+  newsReportId Int
+  authorId     Int
+  content      String     @db.Text
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+newsReport NewsReport @relation(fields: [newsReportId], references: [id], onDelete: Cascade)
+
+author User @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  @@index([newsReportId, createdAt])
+  @@index([authorId])
+}
+
+model TeamMessage {
+  id        Int      @id @default(autoincrement())
+  senderId  Int
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+
+sender User @relation(fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([senderId])
+}
